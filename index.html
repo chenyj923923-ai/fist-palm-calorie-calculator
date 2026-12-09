@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拳掌法热量计算器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f6f6f4; color: #222; padding: 24px 16px 64px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #666; font-size: 14px; margin-bottom: 20px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { font-size: 16px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #eee; }
+  .row:first-of-type { border-top: none; }
+  .info { flex: 1; }
+  .info b { font-size: 15px; }
+  .info span { display: block; color: #888; font-size: 13px; margin-top: 2px; }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  .stepper button { width: 30px; height: 30px; border: 1px solid #ddd; background: #fff; border-radius: 8px; font-size: 16px; cursor: pointer; }
+  .stepper button:active { background: #eee; }
+  .stepper output { min-width: 34px; text-align: center; font-size: 15px; }
+  .totals { display: flex; gap: 12px; }
+  .total { flex: 1; text-align: center; }
+  .total .num { font-size: 28px; font-weight: 700; }
+  .total .lbl { color: #888; font-size: 13px; }
+  .bar { height: 8px; background: #eee; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #4caf50; border-radius: 4px; transition: width .2s; }
+  .bar i.over { background: #f44336; }
+  .targets { display: flex; gap: 10px; }
+  .targets label { flex: 1; font-size: 13px; color: #666; }
+  .targets input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; }
+  .hint { font-size: 13px; color: #888; line-height: 1.7; }
+  .reset { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #222; color: #fff; font-size: 15px; cursor: pointer; }
+  .verdict { font-size: 15px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>拳掌法热量计算器</h1>
+  <p class="sub">不用称，按拳头手掌估一餐的热量和蛋白质。数值是常见食物的平均估算，仅供参考。</p>
+
+  <div class="card">
+    <h2>今天吃了什么</h2>
+    <div id="foods"></div>
+  </div>
+
+  <div class="card">
+    <h2>合计</h2>
+    <div class="totals">
+      <div class="total"><div class="num" id="totalKcal">0</div><div class="lbl">大卡</div><div class="bar"><i id="barKcal"></i></div></div>
+      <div class="total"><div class="num" id="totalProtein">0</div><div class="lbl">克蛋白质</div><div class="bar"><i id="barProtein"></i></div></div>
+    </div>
+    <p class="verdict" id="verdict" style="margin-top:12px"></p>
+  </div>
+
+  <div class="card">
+    <h2>目标</h2>
+    <div class="targets">
+      <label>热量目标（大卡）<input id="targetKcal" type="number" value="1700" min="800" max="4000"></label>
+      <label>蛋白质目标（克）<input id="targetProtein" type="number" value="100" min="30" max="300"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>拳掌法参考</h2>
+    <p class="hint">
+      一拳主食（熟米饭/面条/番薯，约 150 克）≈ 175 大卡<br>
+      一掌肉（鸡胸/鱼/瘦肉，约 100 克）≈ 165 大卡、20 克蛋白<br>
+      一个鸡蛋 ≈ 70 大卡、6 克蛋白<br>
+      一拳蔬菜（约 150 克）≈ 50 大卡<br>
+      一拳水果（约 150 克）≈ 80 大卡<br>
+      一拇指油脂（约 10 克）≈ 90 大卡<br>
+      一盒牛奶（250 毫升）≈ 135 大卡、8 克蛋白
+    </p>
+  </div>
+
+  <button class="reset" id="resetBtn">清空重算</button>
+</div>
+
+<script>
+const FOODS = [
+  { id: 'staple',   name: '主食',   unit: '一拳（熟米饭/面/番薯）', kcal: 175, protein: 3 },
+  { id: 'meat',     name: '瘦肉/鸡胸/鱼', unit: '一掌（约 100 克）', kcal: 165, protein: 20 },
+  { id: 'egg',      name: '鸡蛋',   unit: '1 个', kcal: 70, protein: 6 },
+  { id: 'veg',      name: '蔬菜',   unit: '一拳（约 150 克）', kcal: 50, protein: 2 },
+  { id: 'fruit',    name: '水果',   unit: '一拳（约 150 克）', kcal: 80, protein: 1 },
+  { id: 'oil',      name: '油脂',   unit: '一拇指（约 10 克）', kcal: 90, protein: 0 },
+  { id: 'milk',     name: '牛奶',   unit: '一盒（250 毫升）', kcal: 135, protein: 8 },
+];
+const state = {};
+FOODS.forEach(f => state[f.id] = 0);
+
+const foodsEl = document.getElementById('foods');
+FOODS.forEach(f => {
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `<div class="info"><b>${f.name}</b><span>${f.unit} · ${f.kcal} 大卡 / ${f.protein} 克蛋白</span></div>
+    <div class="stepper">
+      <button data-id="${f.id}" data-d="-0.5">−</button>
+      <output id="out-${f.id}">0</output>
+      <button data-id="${f.id}" data-d="0.5">＋</button>
+    </div>`;
+  foodsEl.appendChild(row);
+});
+
+function render() {
+  let kcal = 0, protein = 0;
+  FOODS.forEach(f => {
+    kcal += state[f.id] * f.kcal;
+    protein += state[f.id] * f.protein;
+    document.getElementById('out-' + f.id).textContent = state[f.id];
+  });
+  const tKcal = +document.getElementById('targetKcal').value || 1700;
+  const tPro = +document.getElementById('targetProtein').value || 100;
+  document.getElementById('totalKcal').textContent = Math.round(kcal);
+  document.getElementById('totalProtein').textContent = Math.round(protein);
+  const barK = document.getElementById('barKcal');
+  const barP = document.getElementById('barProtein');
+  barK.style.width = Math.min(100, kcal / tKcal * 100) + '%';
+  barP.style.width = Math.min(100, protein / tPro * 100) + '%';
+  barK.className = kcal > tKcal ? 'over' : '';
+  barP.className = protein >= tPro ? '' : '';
+  const v = document.getElementById('verdict');
+  if (kcal === 0 && protein === 0) {
+    v.textContent = '点上面的 ＋ 号开始记。';
+  } else if (kcal <= tKcal && protein >= tPro) {
+    v.textContent = `热量 ${Math.round(kcal)} 大卡，在目标内；蛋白 ${Math.round(protein)} 克，达标。今天吃得不错。`;
+  } else if (kcal > tKcal && protein < tPro) {
+    v.textContent = `热量超了 ${Math.round(kcal - tKcal)} 大卡，蛋白还差 ${Math.round(tPro - protein)} 克。下次把一部分主食换成肉或蛋。`;
+  } else if (kcal > tKcal) {
+    v.textContent = `热量超了 ${Math.round(kcal - tKcal)} 大卡，蛋白够了。主食和油脂少一点就行。`;
+  } else {
+    v.textContent = `热量还在目标内，但蛋白还差 ${Math.round(tPro - protein)} 克。加一掌肉或一盒牛奶就够了。`;
+  }
+}
+
+foodsEl.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const id = b.dataset.id;
+  state[id] = Math.max(0, +(state[id] + +b.dataset.d).toFixed(1));
+  render();
+});
+document.getElementById('targetKcal').addEventListener('input', render);
+document.getElementById('targetProtein').addEventListener('input', render);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  FOODS.forEach(f => state[f.id] = 0);
+  render();
+});
+render();
+</script>
+</body>
+</html>
